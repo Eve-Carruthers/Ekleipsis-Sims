@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - .:/code
+      - shared_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - DATA_FOLDER=/data
+
+  worker:
+    build: .
+    # Concurrency 1 ensures stable CAD generation on limited hardware
+    command: celery -A app.tasks worker --loglevel=info --concurrency=1
+    volumes:
+      - .:/code
+      - shared_data:/data
+    depends_on:
+      - redis
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - DATA_FOLDER=/data
+
+volumes:
+  shared_data:
